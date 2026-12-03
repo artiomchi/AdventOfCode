@@ -20,4 +20,15 @@ readonly public record struct Point(int X, int Y)
 
     public bool IsInBounds(int width, int height)
         => 0 <= X && X < width && 0 <= Y && Y < height;
+
+    public static IEnumerable<Point> Enumerate(Point a, Point b)
+    {
+        for (var x = a.X; x <= b.X; x++)
+        {
+            for (var y = a.Y; y <= b.Y; y++)
+            {
+                yield return new Point(x, y);
+            }
+        }
+    }
 }

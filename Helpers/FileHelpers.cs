@@ -12,6 +12,13 @@ public static partial class FileHelpers
 
     private static string GetInputFilePath(string fileName, string scriptPath)
     {
+        var args = Environment.GetCommandLineArgs();
+        if (args.Length > 1 && fileName.EndsWith(".txt"))
+        {
+            Console.WriteLine("Input file variant: " + args[1]);
+            fileName = fileName[..^4] + "." + args[1] + ".txt";
+        }
+
         var filePath = Path.Combine(Path.GetDirectoryName(scriptPath)!, ".inputs", fileName);
         if (!File.Exists(filePath))
         {
