@@ -15,11 +15,13 @@ readonly public record struct Point(int X, int Y)
     public Point Move(Vector direction, int length = 1)
         => this + direction * length;
 
-    public bool IsInBounds(Map map)
+    public bool IsInBounds(IMap map)
         => IsInBounds(map.Width, map.Height);
 
     public bool IsInBounds(int width, int height)
         => 0 <= X && X < width && 0 <= Y && Y < height;
+
+    public string Coordinates => $"({X}, {Y})";
 
     public static IEnumerable<Point> Enumerate(Point a, Point b)
     {

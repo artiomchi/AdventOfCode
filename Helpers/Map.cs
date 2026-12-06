@@ -1,34 +1,58 @@
 namespace AoC.Helpers;
 
-public sealed class Map(int width, int height)
+public interface IMap
 {
-    private char[,]? _savePoint;
-    public char[,] Matrix { get; private set; } = new char[width, height];
+    int Width { get; }
+    int Height { get; }
+}
+
+public sealed class Map(int width, int height) : Map<char>(width, height)
+{
+    public override char EmptyCell { get; } = ' ';
+}
+
+public class Map<T>(int width, int height) : IMap where T : struct, IComparable<T>
+{
+    public virtual T EmptyCell { get; } = default!;
+
+    private T[,]? _savePoint;
+    public T[,] Matrix { get; private set; } = new T[width, height];
     public int Width => width;
     public int Height => height;
 
-    public char this[int x, int y] { get => Matrix[x, y]; set => Matrix[x, y] = value; }
-    public char this[Point p] { get => Matrix[p.X, p.Y]; set => Matrix[p.X, p.Y] = value; }
+    public T this[int x, int y] { get => Matrix[x, y]; set => Matrix[x, y] = value; }
+    public T this[Point p] { get => Matrix[p.X, p.Y]; set => Matrix[p.X, p.Y] = value; }
 
-    public Map Fill(char value = ' ', char[]? walls = null)
+    public Map<T> Fill()
+        => Fill(EmptyCell);
+
+    public Map<T> Fill(T value)
     {
         for (var x = 0; x < Width; x++)
             for (var y = 0; y < Height; y++)
-                if (walls == null || !walls.Contains(Matrix[x, y]))
+                Matrix[x, y] = value;
+        return this;
+    }
+
+    public Map<T> FillExceptWalls(T value, T wall)
+    {
+        for (var x = 0; x < Width; x++)
+            for (var y = 0; y < Height; y++)
+                if (!Matrix[x, y].Equals(wall))
                     Matrix[x, y] = value;
         return this;
     }
 
-    public Point? TryFind(char value)
+    public Point? TryFind(T value)
     {
         for (var x = 0; x < Width; x++)
             for (var y = 0; y < Height; y++)
-                if (Matrix[x, y] == value)
+                if (Matrix[x, y].Equals(value))
                     return (x, y);
         return null;
     }
 
-    public Point Find(char value)
+    public Point Find(T value)
         => TryFind(value) ?? throw new Exception("Could not find point");
 
     public static Map FromString(string source)
@@ -52,23 +76,50 @@ public sealed class Map(int width, int height)
 
     public void Save()
     {
-        _savePoint = (char[,])Matrix.Clone();
+        _savePoint = (T[,])Matrix.Clone();
     }
 
     public void Reset()
     {
         if (_savePoint is null)
             throw new InvalidOperationException("Not saved yet");
-        Matrix = (char[,])_savePoint.Clone();
+        Matrix = (T[,])_savePoint.Clone();
+    }
+
+    public Map<T> Rotate()
+    {
+        var rotated = new Map<T>(Height, Width);
+        for (var y = 0; y < Height; y++)
+            for (var x = 0; x < Width; x++)
+                rotated[y, Width - 1 - x] = Matrix[x, y];
+        return rotated;
+    }
+
+    public Map<T> Flip()
+    {
+        var flipped = new Map<T>(Width, Height);
+        for (var y = 0; y < Height; y++)
+            for (var x = 0; x < Width; x++)
+                flipped[x, Height - 1 - y] = Matrix[x, y];
+        return flipped;
     }
 
     public override string ToString()
     {
+        var padding = typeof(T) == typeof(int)
+            ? AllPoints().Max(p => Matrix[p.X, p.Y]).ToString()!.Length + 1
+            : 0;
+
         var result = new System.Text.StringBuilder();
         for (var y = 0; y < Height; y++)
         {
             for (var x = 0; x < Width; x++)
-                result.Append(Matrix[x, y]);
+            {
+                if (padding > 0)
+                    result.Append(Matrix[x, y].ToString()!.PadLeft(padding));
+                else
+                    result.Append(Matrix[x, y]);
+            }
             result.AppendLine();
         }
         return result.ToString();

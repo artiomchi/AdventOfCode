@@ -36,4 +36,14 @@ readonly public record struct Vector(int X, int Y)
             '<' => '>',
             _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, "Unknown value for direction"),
         };
+
+    public static char TurnRight(char direction)
+        => direction switch
+        {
+            '^' => '>',
+            '>' => 'v',
+            'v' => '<',
+            '<' => '^',
+            _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, "Unknown value for direction"),
+        };
 }

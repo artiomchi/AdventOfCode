@@ -141,7 +141,7 @@ Deer TryEscape(Point? lastAdded = null)
 
     void PrintMap()
     {
-        map.Fill(' ', ['#']);
+        map.FillExceptWalls(map.EmptyCell, '#');
         //mapContainer.UpdateContent(map.ToPrettyMap());
         var targetScore = Math.Min(bestScore, deers.Where(d => d.Running).Min(d => (int?)d.Score) ?? int.MaxValue);
         foreach (var point in deers.Where(d => d.Score == targetScore).Take(1).SelectMany(d => d.Steps).Except([start, end]).Distinct())
