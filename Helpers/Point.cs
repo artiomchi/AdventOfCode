@@ -21,6 +21,16 @@ readonly public record struct Point(int X, int Y)
     public bool IsInBounds(int width, int height)
         => 0 <= X && X < width && 0 <= Y && Y < height;
 
+    public IEnumerable<Point> Neighbours(Map map)
+    {
+        foreach (var direction in Vector.Directions)
+        {
+            var neighbour = this + direction;
+            if (neighbour.IsInBounds(map))
+                yield return neighbour;
+        }
+    }
+
     public string Coordinates => $"({X}, {Y})";
 
     public static IEnumerable<Point> Enumerate(Point a, Point b)
