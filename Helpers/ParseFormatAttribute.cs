@@ -1,5 +1,17 @@
-[AttributeUsage(AttributeTargets.Method)]
-public sealed class ParseFormatAttribute(string format) : Attribute
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
+public sealed class ParseFormatAttribute : Attribute
 {
-    public string Format { get; } = format;
+    public ParseFormatAttribute(string format)
+        : this(string.Empty, format)
+    {
+    }
+
+    public ParseFormatAttribute(string option, string format)
+    {
+        Option = option;
+        Format = format;
+    }
+
+    public string Option { get; }
+    public string Format { get; }
 }
