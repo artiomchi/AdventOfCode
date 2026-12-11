@@ -1,0 +1,7 @@
+<Project>
+
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'AoC.Helpers.Generators'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Helpers.Generators/AoC.Helpers.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

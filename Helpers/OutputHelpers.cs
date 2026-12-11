@@ -4,20 +4,20 @@ namespace AoC.Helpers;
 
 public static class OutputHelpers
 {
-    public static T Dump<T>(this T instance, string? title = null)
+    public static T Dump<T>(this T instance, string? title = null, string? suffix = null)
     {
         if (title != null)
         {
             Write("{0}: ", title);
         }
-        WriteLine(instance);
+        WriteLine(instance + (suffix != null ? " " + suffix : null));
         return instance;
     }
 
     public static T DumpAndAssert<T>(this T instance, string title, params T[] acceptedValues)
     {
-        Dump(instance, title);
-        if (!acceptedValues.Contains(instance))
+        Dump(instance, title, acceptedValues.Length == 0 ? "(unchecked)" : null);
+        if (acceptedValues.Length > 0 &&!acceptedValues.Contains(instance))
         {
             Error.WriteLine("Expected value to be one of " + string.Join(", ", acceptedValues) + " but got " + instance);
         }

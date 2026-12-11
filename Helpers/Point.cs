@@ -2,6 +2,14 @@ namespace AoC.Helpers;
 
 readonly public record struct Point(int X, int Y)
 {
+    public static Point Parse(ReadOnlySpan<char> s, IFormatProvider? provider = null)
+    {
+        var comma = s.IndexOf(',');
+        if (comma < 0)
+            throw new FormatException($"Invalid Point: {s}");
+        return new(int.Parse(s[..comma].Trim(), provider), int.Parse(s[(comma + 1)..].Trim(), provider));
+    }
+
     public static implicit operator Point((int x, int y) p) => new(p.x, p.y);
 
     public static Point operator +(Point p, Vector v) => new(p.X + v.X, p.Y + v.Y);

@@ -5,6 +5,14 @@ readonly public record struct Vector(int X, int Y)
     public static readonly Vector[] Directions = ['^', '>', 'v', '<'];
     public static readonly Vector[] DirectionsAll = ['6', '3', '2', '1', '4', '7', '8', '9'];
 
+    public static Vector Parse(ReadOnlySpan<char> s, IFormatProvider? provider = null)
+    {
+        var comma = s.IndexOf(',');
+        if (comma < 0)
+            throw new FormatException($"Invalid Vector: {s}");
+        return new(int.Parse(s[..comma].Trim(), provider), int.Parse(s[(comma + 1)..].Trim(), provider));
+    }
+
     public static implicit operator Vector((int x, int y) v) => new(v.x, v.y);
     public static implicit operator Vector(char direction)
         => direction switch

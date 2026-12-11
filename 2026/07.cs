@@ -65,58 +65,37 @@ closed record LocationInstruction(string Item)
     internal abstract MatrixRow ToMatrixRow();
 }
 
-record AbsoluteLocation(string Item, Point Coordinates) : LocationInstruction(Item)
+partial record AbsoluteLocation(string Item, Point Coordinates) : LocationInstruction(Item)
 {
     // Item = Coordinates
     internal override MatrixRow ToMatrixRow()
         => ([(Item, 1)],
             Coordinates);
 
-    internal static AbsoluteLocation Parse(string line)
-    {
-        var start = line.IndexOf(" at ") + " at ".Length;
-        var parts = line[start..].Split(",");
-        return new AbsoluteLocation(
-            line[..line.IndexOf(" is ")],
-            (int.Parse(parts[0]), int.Parse(parts[1])));
-    }
+    [ParseFormat("{item} is at {coordinates}")]
+    internal static partial AbsoluteLocation Parse(string line);
 }
 
-record RelativeInstruction(string Item, Vector Distance, string RelativeTo) : LocationInstruction(Item)
+partial record RelativeInstruction(string Item, Vector Distance, string RelativeTo) : LocationInstruction(Item)
 {
     // Item - RelativeTo = Distance
     internal override MatrixRow ToMatrixRow()
         => ([(Item, 1), (RelativeTo, -1)],
             Distance);
 
-    internal static RelativeInstruction Parse(string line)
-    {
-        var start = line.IndexOf(" is ") + " is ".Length;
-        var fromIndex = line.IndexOf(" from ");
-        var parts = line[start..fromIndex].Split(",");
-        return new RelativeInstruction(
-            line[..line.IndexOf(" is ")],
-            (int.Parse(parts[0]), int.Parse(parts[1])),
-            line[(fromIndex + " from ".Length)..]);
-    }
+    [ParseFormat("{item} is {distance} from {relativeTo}")]
+    internal static partial RelativeInstruction Parse(string line);
 }
 
-record MidpointInstruction(string Item, string RelativeToA, string RelativeToB) : LocationInstruction(Item)
+partial record MidpointInstruction(string Item, string RelativeToA, string RelativeToB) : LocationInstruction(Item)
 {
     // 2*Item - RelativeToA - RelativeToB = 0
     internal override MatrixRow ToMatrixRow()
         => ([(Item, 2), (RelativeToA, -1), (RelativeToB, -1)],
             new RationalCoordinates(0, 0));
 
-    internal static MidpointInstruction Parse(string line)
-    {
-        var start = line.IndexOf("between ") + "between ".Length;
-        var parts = line[start..].Split(" and ").Order().ToArray();
-        return new MidpointInstruction(
-            line[..line.IndexOf(" is ")],
-            parts[0],
-            parts[1]);
-    }
+    [ParseFormat("{item} is between {relativeToA} and {relativeToB}")]
+    internal static partial MidpointInstruction Parse(string line);
 }
 
 readonly record struct RationalCoordinates(Rational X, Rational Y)
