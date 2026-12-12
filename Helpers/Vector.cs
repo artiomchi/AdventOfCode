@@ -1,5 +1,8 @@
+using System.Diagnostics;
+
 namespace AoC.Helpers;
 
+[DebuggerDisplay("({X}, {Y})")]
 readonly public record struct Vector(int X, int Y)
 {
     public static readonly Vector[] Directions = ['^', '>', 'v', '<'];
@@ -27,6 +30,27 @@ readonly public record struct Vector(int X, int Y)
             '1' => (-1, 1),
             '7' => (-1, -1),
             _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, "Invalid direction value")
+        };
+    public static implicit operator Vector(Dir direction)
+        => direction switch
+        {
+            Dir.Up => (0, -1),
+            Dir.Right => (1, 0),
+            Dir.Down => (0, 1),
+            Dir.Left => (-1, 0),
+
+            Dir.UpRight => (1, -1),
+            Dir.DownRight => (1, 1),
+            Dir.DownLeft => (-1, 1),
+            Dir.UpLeft => (-1, -1),
+            _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, "Invalid direction value")
+        };
+    public static implicit operator Vector(Direction direction)
+        => direction switch
+        {
+            Vector v => v,
+            Dir d => d,
+            char c => c,
         };
 
     public static Vector operator *(Vector p, int multiplier) => new(p.X * multiplier, p.Y * multiplier);

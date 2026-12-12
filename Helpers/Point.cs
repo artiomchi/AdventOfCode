@@ -1,5 +1,8 @@
+using System.Diagnostics;
+
 namespace AoC.Helpers;
 
+[DebuggerDisplay("({X}, {Y})")]
 readonly public record struct Point(int X, int Y)
 {
     public static Point Parse(ReadOnlySpan<char> s, IFormatProvider? provider = null)
