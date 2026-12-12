@@ -13,10 +13,17 @@ foreach (var room in rooms.Values)
 {
     room.SolveMundane();
 }
+foreach (var room in rooms.Values)
+{
+    room.SolveRecursive(rooms);
+}
 var mapProcessTime = sw.Elapsed;
 
 var part1 = 0L;
 sw.Restart();
+var startRoom = rooms['T'];
+var minDistance = startRoom.RecursiveDistances.Values.Min() - 1;
+Console.WriteLine("Min distance for T*1: " + minDistance);
 var part1Time = sw.Elapsed;
 
 var part2 = 0L;
@@ -56,6 +63,7 @@ partial class Room
     public Point Bottom { get; }
 
     public Dictionary<Direction, int> MundaneDistances { get; } = [];
+    public Dictionary<(Point, Point), int> RecursiveDistances { get; } = [];
 
     internal void SolveMundane()
     {
@@ -87,34 +95,151 @@ partial class Room
         SolveFrom(Bottom);
     }
 
+    internal void SolveRecursive(Dictionary<char, Room> rooms)
+    {
+        for (int i = 0; i < RecursiveMap.Width; i++)
+        {
+            for (int j = 0; j < RecursiveMap.Width; j++)
+            {
+                var start = (0, i);
+                var end = (RecursiveMap.Width - 1, j);
+                var cost = SolveRecursive(rooms, start, end);
+                if (cost.HasValue)
+                    RecursiveDistances[(start, end)] = cost.Value;
+            }
+        }
+    }
+
     private Direction GetDirection(Point from, Point to)
     {
         if ((from, to) == (Left, Top))
-            return Dir.UpRight;
+            return Dir.UpLeft;
         if ((from, to) == (Left, Right))
             return Dir.Right;
         if ((from, to) == (Left, Bottom))
-            return Dir.DownRight;
-        if ((from, to) == (Top, Left))
             return Dir.DownLeft;
+        if ((from, to) == (Top, Left))
+            return Dir.UpLeft;
         if ((from, to) == (Top, Bottom))
             return Dir.Down;
         if ((from, to) == (Top, Right))
-            return Dir.DownRight;
-        if ((from, to) == (Right, Top))
-            return Dir.UpLeft;
-        if ((from, to) == (Right, Left))
-            return Dir.Left;
-        if ((from, to) == (Right, Bottom))
-            return Dir.DownLeft;
-        if ((from, to) == (Bottom, Left))
-            return Dir.UpLeft;
-        if ((from, to) == (Bottom, Top))
-            return Dir.Up;
-        if ((from, to) == (Bottom, Right))
             return Dir.UpRight;
+        if ((from, to) == (Right, Top))
+            return Dir.UpRight;
+        if ((from, to) == (Right, Left))
+            return Dir.Right;
+        if ((from, to) == (Right, Bottom))
+            return Dir.DownRight;
+        if ((from, to) == (Bottom, Left))
+            return Dir.DownLeft;
+        if ((from, to) == (Bottom, Top))
+            return Dir.Down;
+        if ((from, to) == (Bottom, Right))
+            return Dir.DownRight;
 
         return Dir.None;
+    }
+
+    private int? SolveRecursive(Dictionary<char, Room> rooms, Point start, Point end)
+    {
+        static Point GetEdge(Point room, Dir edge)
+            => edge switch
+            {
+                Dir.Up => (room.X * 2 + 1, room.Y * 2),
+                Dir.Left => (room.X * 2, room.Y * 2 + 1),
+                Dir.Right => (room.X * 2 + 2, room.Y * 2 + 1),
+                Dir.Down => (room.X * 2 + 1, room.Y * 2 + 2),
+                _ => throw new NotSupportedException(),
+            };
+
+        var connections = new Dictionary<Point, Dictionary<Point, int>>();
+        void RecordConnection(Point a, Point b, int cost)
+        {
+            if (!connections.ContainsKey(a))
+                connections[a] = [];
+            if (!connections.ContainsKey(b))
+                connections[b] = [];
+            connections[a][b] = cost;
+            connections[b][a] = cost;
+        }
+        foreach (var point in RecursiveMap.AllPoints())
+        {
+            var room = rooms[RecursiveMap[point]];
+            foreach (var (dir, cost) in room.MundaneDistances)
+            {
+                var (ad, bd) = dir switch
+                {
+                    Dir.Down => (Dir.Up, Dir.Down),
+                    Dir.Right => (Dir.Left, Dir.Right),
+                    Dir.UpLeft => (Dir.Left, Dir.Up),
+                    Dir.UpRight => (Dir.Up, Dir.Right),
+                    Dir.DownLeft => (Dir.Left, Dir.Down),
+                    Dir.DownRight => (Dir.Down, Dir.Right),
+                    _ => throw new NotSupportedException(),
+                };
+                RecordConnection(GetEdge(point, ad), GetEdge(point, bd), cost);
+            }
+        }
+
+        // Adjust points to edges
+        start = GetEdge(start, Dir.Left);
+        end = GetEdge(end, Dir.Right);
+
+        var costBase = RecursiveMap.Width;
+        int getHCost(Point point)
+        {
+            var xdiff = Math.Abs(end.X - point.X);
+            var ydiff = Math.Abs(end.Y - point.Y);
+            return
+                Math.Min(xdiff, ydiff) * costBase * 14 / 10 +
+                (Math.Max(xdiff, ydiff) - Math.Min(xdiff, ydiff)) * costBase;
+        }
+
+        var gCosts = new Dictionary<Point, int> { [start] = 0 };
+        var hCosts = new Dictionary<Point, int> { [start] = getHCost(start) };
+        var open = new PriorityQueue<Point, int>();
+        open.Enqueue(start, hCosts[start]);
+        var closed = new HashSet<Point>();
+        var parents = new Dictionary<Point, (Point, int)>();
+
+        while (open.TryDequeue(out var current, out _))
+        {
+            if (closed.Contains(current))
+                continue;
+            closed.Add(current);
+
+            if (current == end)
+                break;
+
+            foreach (var (next, gCost) in connections.GetValueOrDefault(current, []))
+            {
+                if (closed.Contains(next))
+                    continue;
+
+                var currentGCost = gCosts.GetValueOrDefault(next, int.MaxValue);
+                if (gCost < currentGCost)
+                {
+                    gCosts[next] = gCost;
+                    parents[next] = (current, gCost);
+
+                    if (!hCosts.TryGetValue(next, out var hCost))
+                        hCost = hCosts[next] = getHCost(next);
+                    open.Enqueue(next, gCost + hCost);
+                }
+            }
+        }
+
+        if (!parents.ContainsKey(end))
+            return null;
+
+        var totalCost = 0;
+        var currentPoint = end;
+        while (parents.TryGetValue(currentPoint, out var x))
+        {
+            (currentPoint, var cost) = x;
+            totalCost += cost;
+        }
+        return totalCost;
     }
 
     internal static List<Room> ParseRooms(string[] lines)
