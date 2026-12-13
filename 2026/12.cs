@@ -1,39 +1,134 @@
 #!/usr/bin/env dotnet
-#:project ../Helpers/AoC.Helpers.csproj
+#:project ../Helpers.Visualisers/AoC.Helpers.Visualisers.csproj
 using System.Diagnostics;
 using AoC.Helpers;
+using AoC.Helpers.Visualisers;
+using Raylib_cs;
 
 var sw = Stopwatch.StartNew();
 var inputs = FileHelpers.ReadInputLines("12.txt");
 var rooms = Room.ParseRooms(inputs).ToDictionary(r => r.Name);
 var parseTime = sw.Elapsed;
 
-sw.Restart();
+void SolveBFS(Map map)
+{
+    foreach (var start in map.AllPoints().Where(p => p.X == 0 && map[p] is '.' or '*'))
+    {
+        var distance = 0;
+        var parents = new Dictionary<Point, Point>();
+        var wave = new List<Point>([start]);
+        var visited = new HashSet<Point>();
+        while (wave.Count > 0)
+        {
+            var endPoints = wave.Where(p => p.X == map.Width - 1);
+            foreach (var point in endPoints)
+            {
+                var current = point;
+                do
+                {
+                    map[current] = '*';
+                }
+                while (parents.TryGetValue(current, out current));
+            }
+            if (endPoints.Any())
+                break;
+
+            distance++;
+            var nextWave = wave
+                .SelectMany(p => p.Neighbours(map).Select(n => (p, n)))
+                .Where(x => map[x.n] != '#' && !visited.Contains(x.n))
+                .Distinct()
+                .ToList();
+            foreach (var (p, n) in nextWave)
+                parents[n] = p;
+            foreach (var p in wave)
+                visited.Add(p);
+            wave.Clear();
+            wave.AddRange(nextWave.Select(x => x.n));
+        }
+    }
+}
+
+var dimension = rooms.Values.First().MundaneMap.Width;
+var scenes = new List<IScene>();
+
 foreach (var room in rooms.Values)
 {
-    room.SolveMundane();
+    var mundaneT = new Map(dimension, dimension);
+    mundaneT.FillFrom(room.MundaneMap, (0, 0));
+    SolveBFS(mundaneT);
+    scenes.Add(Vis.Grid(room.Name + " mundane", mundaneT, RenderCell));
 }
+
 foreach (var room in rooms.Values)
 {
-    room.SolveRecursive(rooms);
+    var recursiveT1 = new Map(dimension * dimension, dimension * dimension);
+    foreach (var point in room.RecursiveMap.AllPoints())
+        recursiveT1.FillFrom(rooms[room.RecursiveMap[point]].MundaneMap, (point.X * dimension, point.Y * dimension));
+    SolveBFS(recursiveT1);
+    scenes.Add(Vis.Grid(room.Name + " Recursive 1", recursiveT1, RenderCell));
 }
-var mapProcessTime = sw.Elapsed;
 
-var part1 = 0L;
-sw.Restart();
-var startRoom = rooms['T'];
-var minDistance = startRoom.RecursiveDistances.Values.Min() - 1;
-Console.WriteLine("Min distance for T*1: " + minDistance);
-var part1Time = sw.Elapsed;
+if (dimension < 7)
+{
+foreach (var room in rooms.Values)
+{
+    var recursiveT2 = new Map(dimension * dimension * dimension, dimension * dimension * dimension);
+    foreach (var point1 in room.RecursiveMap.AllPoints())
+    {
+        var recursiveT2Map = rooms[room.RecursiveMap[point1]].RecursiveMap;
+        foreach (var point2 in recursiveT2Map.AllPoints())
+            recursiveT2.FillFrom(rooms[recursiveT2Map[point2]].MundaneMap, (point1.X * dimension * dimension + point2.X * dimension, point1.Y * dimension * dimension + point2.Y * dimension));
+    }
+    SolveBFS(recursiveT2);
+    scenes.Add(Vis.Grid(room.Name + " Recursive 2", recursiveT2, RenderCell));
+}
+}
 
-var part2 = 0L;
-sw.Restart();
-var part2Time = sw.Elapsed;
 
-part1.DumpAndAssert("Part 1");
-part2.DumpAndAssert("Part 2");
+Vis.Run(scenes, () =>
+{
+    Vis.Frame(force: true);
 
-OutputHelpers.PrintTimings(parseTime, mapProcessTime, part1Time, part2Time);
+    sw.Restart();
+    foreach (var room in rooms.Values)
+    {
+        room.SolveMundane();
+    }
+    foreach (var room in rooms.Values)
+    {
+        room.SolveRecursive(rooms);
+    }
+    var mapProcessTime = sw.Elapsed;
+
+    var part1 = 0L;
+    sw.Restart();
+    var startRoom = rooms['T'];
+    var minDistance = startRoom.RecursiveDistances.Values.Min() - 1;
+    Console.WriteLine("Min distance for T*1: " + minDistance);
+    var part1Time = sw.Elapsed;
+
+    var part2 = 0L;
+    sw.Restart();
+    var part2Time = sw.Elapsed;
+
+    part1.DumpAndAssert("Part 1");
+    part2.DumpAndAssert("Part 2");
+
+    OutputHelpers.PrintTimings(parseTime, mapProcessTime, part1Time, part2Time);
+});
+
+static void RenderCell(Map map, Cell cell)
+{
+    var color = map[cell.Point] switch
+    {
+        '.' => new(35, 35, 40, 255),
+        '*' => Color.Gold,
+        '#' => Color.Gray,
+        _ => Color.Purple,
+    };
+    cell.Fill(color);
+}
 
 partial class Room
 {
@@ -244,6 +339,8 @@ partial class Room
 
     internal static List<Room> ParseRooms(string[] lines)
     {
+        int dimension = 0;
+
         var rooms = new List<Room>();
         var i = 0;
         while (i < lines.Length)
@@ -262,6 +359,14 @@ partial class Room
                 mapEnd++;
             var mundaneMap = Map.FromLines(lines[i..mapEnd]);
             i = mapEnd + 2;
+
+            if (dimension == 0)
+                dimension = recursiveMap.Width;
+
+            Debug.Assert(recursiveMap.Width == dimension);
+            Debug.Assert(recursiveMap.Height == dimension);
+            Debug.Assert(mundaneMap.Width == dimension);
+            Debug.Assert(mundaneMap.Height == dimension);
 
             rooms.Add(new Room(name, recursiveMap, mundaneMap));
         }
