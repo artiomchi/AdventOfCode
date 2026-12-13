@@ -12,7 +12,7 @@ public static partial class FileHelpers
 
     private static string GetInputFilePath(string fileName, string scriptPath)
     {
-        var args = Environment.GetCommandLineArgs();
+        var args = Environment.GetCommandLineArgs().Where(a => !a.StartsWith("--")).ToArray();
         if (args.Length > 1 && fileName.EndsWith(".txt"))
         {
             Console.WriteLine("Input file variant: " + args[1]);

@@ -1,161 +1,176 @@
 #!/usr/bin/env dotnet
-#:project ../Helpers/AoC.Helpers.csproj
+#:project ../Helpers.Visualisers/AoC.Helpers.Visualisers.csproj
 using System.Diagnostics;
 using AoC.Helpers;
+using AoC.Helpers.Visualisers;
+using Raylib_cs;
 
 var sw = Stopwatch.StartNew();
 var inputs = FileHelpers.ReadInputLines("09.txt");
 var map = Map.FromLines(inputs);
 var parseTime = sw.Elapsed;
 
-sw.Restart();
-bool found;
-do {
-    found = false;
-    foreach (var point in map.AllPoints())
+Vis.Run(
+    map,
+    RenderCell,
+    () =>
     {
-        if (map[point] != '.')
-            continue;
-        var validTraces = ValidTraces(map, point);
-        if (validTraces.Length == 1)
-        {
-            map[point] = validTraces[0];
-            found = true;
-        }
-    }
-} while (found);
+        Vis.Frame(force: true);
 
-var part1 = GetPrintTime(map);
-var part1Time = sw.Elapsed;
-
-sw.Restart();
-// Find empty islands in the map
-var emptyCells = map.AllPoints().Where(p => map[p] == '.').ToList();
-var islands = new List<List<Point>>();
-while (emptyCells.Count > 0)
-{
-    var island = new List<Point>([emptyCells[0]]);
-    emptyCells.RemoveAt(0);
-    bool added;
-    do
-    {
-        added = false;
-        var newCells = island
-            .SelectMany(p => Vector.Directions.Select(v => p.Move(v)))
-            .Distinct()
-            .Except(island)
-            .Intersect(emptyCells)
-            .ToArray();
-        if (newCells.Length > 0)
-        {
-            island.AddRange(newCells);
-            emptyCells.RemoveAll(newCells.Contains);
-            added = true;
-        }
-    } while (added);
-
-    islands.Add(island);
-}
-islands = islands.OrderBy(i => i.Count).ToList();
-
-map.Save();
-do
-{
-    foreach (var island in islands.ToArray())
-    {
-        var solutions = new List<List<(Point, char)>>();
-
-        var queue = new Queue<List<(Point, char)>>();
-        islandAttempt: do
-        {
-            map.Reset();
-            var traces = queue.Count > 0 ? queue.Dequeue() : [];
-            foreach (var (point, trace) in traces)
-                map[point] = trace;
-
-            foreach (var point in island.Where(p => map[p] == '.'))
+        sw.Restart();
+        bool found;
+        do {
+            found = false;
+            foreach (var point in map.AllPoints())
             {
-                var validTraces = ValidTraces(map, point);
-                if (validTraces.Length == 0)
-                {
-                    continue islandAttempt;
-                }
-                else if (validTraces.Length == 1)
-                {
-                    traces.Add((point, validTraces[0]));
-                    map[point] = validTraces[0];
-                }
-                else
-                {
-                    foreach (var trace in validTraces)
-                        queue.Enqueue(traces.Append((point, trace)).ToList());
-                    continue islandAttempt;
-                }
-            }
-
-            // Validate
-            var visited = new HashSet<Point>();
-            bool foundLoop = false, foundBroken = false;
-            pointSearch: foreach (var start in island)
-            {
-                if (visited.Contains(start))
+                if (map[point] != '.')
                     continue;
-
-                if (foundLoop)
-                    continue islandAttempt;
-
-                visited.Add(start);
-
-                var position = start;
-                var orientation = Constants.TraceDirections[map[position]][0];
-                do
+                var validTraces = ValidTraces(map, point);
+                if (validTraces.Length == 1)
                 {
-                    Move(map, ref position, ref orientation);
-                    if (position == start)
-                    {
-                        foundLoop = true;
-                        continue pointSearch;
-                    }
-                    visited.Add(position);
-
-                    if (map[position] == '.')
-                    {
-                        foundBroken = true;
-                        continue pointSearch;
-                    }
+                    map[point] = validTraces[0];
+                    found = true;
                 }
-                while (position != start);
             }
+        } while (found);
 
-            if (foundLoop && foundBroken)
-                continue islandAttempt;
+        var part1 = GetPrintTime(map);
+        var part1Time = sw.Elapsed;
 
-            solutions.Add(traces);
-        }
-        while (queue.Count > 0);
-
-        if (solutions.Count == 1)
+        sw.Restart();
+        // Find empty islands in the map
+        var emptyCells = map.AllPoints().Where(p => map[p] == '.').ToList();
+        var islands = new List<List<Point>>();
+        while (emptyCells.Count > 0)
         {
-            map.Reset();
-            foreach (var (point, trace) in solutions[0])
-                map[point] = trace;
-            map.Save();
-            islands.Remove(island);
+            var island = new List<Point>([emptyCells[0]]);
+            emptyCells.RemoveAt(0);
+            bool added;
+            do
+            {
+                added = false;
+                var newCells = island
+                    .SelectMany(p => Vector.Directions.Select(v => p.Move(v)))
+                    .Distinct()
+                    .Except(island)
+                    .Intersect(emptyCells)
+                    .ToArray();
+                if (newCells.Length > 0)
+                {
+                    island.AddRange(newCells);
+                    emptyCells.RemoveAll(newCells.Contains);
+                    added = true;
+                }
+            } while (added);
+
+            islands.Add(island);
         }
-    }
-}
-while (islands.Count > 0);
+        islands = islands.OrderBy(i => i.Count).ToList();
 
-if (map.TryFind('.') != null)
-    throw new InvalidOperationException("No valid solution found.");
+        map.Save();
+        do
+        {
+            foreach (var island in islands.ToArray())
+            {
+                var solutions = new List<List<(Point, char)>>();
 
-var part2 = GetPrintTime(map);
-var part2Time = sw.Elapsed;
+                var queue = new Queue<List<(Point, char)>>();
+                islandAttempt: do
+                {
+                    map.Reset();
+                    var traces = queue.Count > 0 ? queue.Dequeue() : [];
+                    foreach (var (point, trace) in traces)
+                        map[point] = trace;
+                    Vis.Frame(force: true, cursor: island[0]);
 
-part1.DumpAndAssert("Part 1", 290521, 8086139415);
-part2.DumpAndAssert("Part 2", 662985, 2663193, 8740966149);
+                    foreach (var point in island.Where(p => map[p] == '.'))
+                    {
+                        var validTraces = ValidTraces(map, point);
+                        if (validTraces.Length == 0)
+                        {
+                            continue islandAttempt;
+                        }
+                        else if (validTraces.Length == 1)
+                        {
+                            traces.Add((point, validTraces[0]));
+                            map[point] = validTraces[0];
+                            Vis.Frame(point);
+                        }
+                        else
+                        {
+                            foreach (var trace in validTraces)
+                                queue.Enqueue(traces.Append((point, trace)).ToList());
+                            continue islandAttempt;
+                        }
+                    }
 
-OutputHelpers.PrintTimings(parseTime, part1Time, part2Time);
+                    Vis.Frame(force: true, cursor: island[0]);
+                    // Validate
+                    var visited = new HashSet<Point>();
+                    bool foundLoop = false, foundBroken = false;
+                    pointSearch: foreach (var start in island)
+                    {
+                        if (visited.Contains(start))
+                            continue;
+                        Vis.Frame(force: true, cursor: start);
+
+                        if (foundLoop)
+                            continue islandAttempt;
+
+                        visited.Add(start);
+
+                        var position = start;
+                        var orientation = Constants.TraceDirections[map[position]][0];
+                        do
+                        {
+                            Move(map, ref position, ref orientation);
+                            if (position == start)
+                            {
+                                foundLoop = true;
+                                continue pointSearch;
+                            }
+                            visited.Add(position);
+
+                            if (map[position] == '.')
+                            {
+                                foundBroken = true;
+                                continue pointSearch;
+                            }
+                        }
+                        while (position != start);
+                    }
+
+                    if (foundLoop && foundBroken)
+                        continue islandAttempt;
+
+                    solutions.Add(traces);
+                }
+                while (queue.Count > 0);
+
+                if (solutions.Count == 1)
+                {
+                    map.Reset();
+                    foreach (var (point, trace) in solutions[0])
+                        map[point] = trace;
+                    map.Save();
+                    islands.Remove(island);
+                }
+            }
+        }
+        while (islands.Count > 0);
+        Vis.Frame(force: true);
+
+        if (map.TryFind('.') != null)
+            throw new InvalidOperationException("No valid solution found.");
+
+        var part2 = GetPrintTime(map);
+        var part2Time = sw.Elapsed;
+
+        part1.DumpAndAssert("Part 1", 290521, 8086139415);
+        part2.DumpAndAssert("Part 2", 662985, 2663193, 8740966149);
+
+        OutputHelpers.PrintTimings(parseTime, part1Time, part2Time);
+    });
 
 static long GetPrintTime(Map map)
 {
@@ -247,6 +262,37 @@ static bool IsValidTrace(Map map, Point position, char trace)
             return false;
     }
     return true;
+}
+
+static void RenderCell(Map map, Cell cell)
+{
+    Color EmptyCell = new(35, 35, 40, 255);
+    Color TraceCell = new(20, 20, 25, 255);
+    Color Blocked = Color.Gray;
+    Color TraceColor = Color.Gold;
+    Color CursorColor = Color.Red;
+
+    var value = map[cell.Point];
+    var sides = value switch
+    {
+        '|' => Sides.Up | Sides.Down,
+        '-' => Sides.Left | Sides.Right,
+        'F' => Sides.Down | Sides.Right,
+        '7' => Sides.Down | Sides.Left,
+        'L' => Sides.Up | Sides.Right,
+        'J' => Sides.Up | Sides.Left,
+        _ => Sides.None,
+    };
+
+    cell.Fill(value == '#'
+        ? Blocked
+        : sides != Sides.None
+            ? TraceCell
+            : EmptyCell);
+    if (sides != Sides.None)
+        cell.Connect(sides, cell.IsCursor ? CursorColor : TraceColor);
+    else if (cell.IsCursor)
+        cell.Outline(CursorColor);
 }
 
 static class Constants
