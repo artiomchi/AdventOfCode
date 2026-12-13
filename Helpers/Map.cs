@@ -34,6 +34,13 @@ public class Map<T>(int width, int height) : IMap where T : struct, IComparable<
         return this;
     }
 
+    public void FillFrom(Map<T> source, Point startLocation)
+    {
+        for (var x = 0; x < source.Width; x++)
+            for (var y = 0; y < source.Height; y++)
+                Matrix[startLocation.X + x, startLocation.Y + y] = source[x, y];
+    }
+
     public Map<T> FillExceptWalls(T value, T wall)
     {
         for (var x = 0; x < Width; x++)

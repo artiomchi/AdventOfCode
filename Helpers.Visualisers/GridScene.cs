@@ -6,6 +6,7 @@ namespace AoC.Helpers.Visualisers;
 internal sealed class GridScene<TMap>(TMap map, Action<TMap, Cell, Point?> renderCell) : IScene
     where TMap : IMap
 {
+    public string Name => "Grid";
     public void Render(Rectangle area, Point? cursor)
     {
         var grid = GridLayout.Fit(area, map.Width, map.Height);

@@ -13,7 +13,9 @@ internal sealed class Session
     static readonly double[] Speeds = [1, 3, 10, 30, 100, 300, 1000, 3000, 10000, double.PositiveInfinity];
 
 
-    private readonly IScene _scene;
+    readonly IReadOnlyList<IScene> _scenes;
+    volatile IScene _scene;                          // written by solver (Show) or window thread (Tab)
+    volatile bool _fitPending;
     private readonly string _title;
     readonly Stopwatch _clock = Stopwatch.StartNew();
     readonly SemaphoreSlim
@@ -29,8 +31,16 @@ internal sealed class Session
     bool _dirty;                                     // window (main) thread
     int _frames, _fps; long _statCalls, _statT, _stepsPerSec;
 
-    public Session(IScene scene, string title)
-        => (_scene, _title) = (scene, title);
+    public Session(IReadOnlyList<IScene> scenes, string title)
+        => (_scenes, _scene, _title) = (scenes, scenes[0], title);
+
+    public IScene Current => _scene;
+
+    public void Show(IScene scene, bool fit)
+    {
+        _scene = scene;
+        _fitPending |= fit;
+    }
 
     public ExceptionDispatchInfo? Run(Action solve)
     {
@@ -73,6 +83,12 @@ internal sealed class Session
                         Draw(release: false); // solver is stopped → safe
                 }
                 HandleKeys();
+                if (_fitPending)
+                {
+                    _fitPending = false;
+                    SizeToScene();
+                    _dirty = true;
+                }
                 UpdateStats();
             }
         }
@@ -129,10 +145,21 @@ internal sealed class Session
             Interlocked.Increment(ref _stepRequests);
             _wake.Release();
         }
+        if (Raylib.IsKeyPressed(KeyboardKey.Tab) && _scenes.Count > 1)
+            CycleScene(Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift) ? -1 : +1);
         if (Raylib.IsKeyPressed(KeyboardKey.Up))
             Speed(+1);
         if (Raylib.IsKeyPressed(KeyboardKey.Down))
             Speed(-1);
+    }
+
+    void CycleScene(int d)
+    {
+        int n = _scenes.Count, i = -1;
+        for (int k = 0; k < n; k++)
+            if (ReferenceEquals(_scenes[k], _scene)) { i = k; break; }
+        _scene = _scenes[i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n];
+        _dirty = true; // redrawn immediately if parked/done, else on the solver's next frame
     }
 
     void Speed(int d)
@@ -170,9 +197,12 @@ internal sealed class Session
                 ? "DONE (Esc to exit)"
                 : "running";
         Raylib.DrawRectangle(0, h - HudH, w, HudH, Color.DarkGray);
+        var scene = _scene;
+        string name = $"{scene.Name} | ";
         Raylib.DrawText(
-            $"{state} | speed {speed} | {_fps} fps | {_stepsPerSec:N0} steps/s | " +
-            "Space pause, Right step, Up/Down speed", 8, h - HudH + 6, 14, Color.White);
+            $"{state} | {name}speed {speed} | {_fps} fps | {_stepsPerSec:N0} steps/s | " +
+            "Space pause, Right step, Up/Down speed" + (_scenes.Count > 1 ? ", Tab scene" : ""),
+            8, h - HudH + 6, 14, Color.White);
     }
 
     public bool Closed => _closed;
