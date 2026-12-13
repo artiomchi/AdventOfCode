@@ -10,7 +10,21 @@ public static class Vis
     public static int MaxFps { get; set; } = 60;
     public static bool Enabled => _s is not null;
 
-    public static void Run(int cols, int rows, Action<GridLayout> render, Action solve, string title = "AoC Visualiser")
+    /// <summary>Per-cell render over a map: the library handles layout, spacing and the loop.</summary>
+    public static void Run<TMap>(TMap map, Action<TMap, Cell> renderCell, Action solve, string title = "AoC Visualiser")
+        where TMap : IMap
+        => Run(new GridScene<TMap>(map, (m, c, _) => renderCell(m, c)), solve, title);
+
+    /// <summary>Per-cell render that also receives the raw cursor (the point last passed to <see cref="Frame"/>).</summary>
+    public static void Run<TMap>(TMap map, Action<TMap, Cell, Point?> renderCell, Action solve, string title = "AoC Visualiser")
+        where TMap : IMap
+        => Run(new GridScene<TMap>(map, renderCell), solve, title);
+
+    /// <summary>Full custom render into the given area (non-grid visualisations).</summary>
+    public static void Run(Action<Rectangle, Point?> render, Action solve, string title = "AoC Visualiser")
+        => Run(new DelegateScene(render), solve, title);
+
+    public static void Run(IScene scene, Action solve, string title = "AoC Visualiser")
     {
         bool enabled =
             Environment.GetCommandLineArgs().Contains("--vis") ||
@@ -19,7 +33,7 @@ public static class Vis
         ExceptionDispatchInfo? error;
         if (enabled)
         {
-            _s = new Session(render, title, cols, rows);
+            _s = new Session(scene, title);
             error = _s.Run(solve);
         }
         else
@@ -34,7 +48,14 @@ public static class Vis
         error?.Throw();
     }
 
-    public static void Frame() => _s?.Frame(false);  // may drop, may block (paced/paused)
-    public static void Force() => _s?.Frame(true);   // never dropped (resets, final states)
-    public static void Pause() => _s?.Pause();       // programmatic breakpoint
+    /// <summary>False when the window is closed, or visualisation is off. Solver loops that only exist to animate should check this.</summary>
+    public static bool IsOpen => _s is { Closed: false };
+
+    /// <summary>
+    /// Offer a frame. Default may be dropped and may block (paced/paused); force never drops (resets, final states).
+    /// hold implies force and then keeps the frame on screen for at least that long (fixed-schedule animation);
+    /// pausing or closing cuts it short. The cursor is handed to render.
+    /// </summary>
+    public static void Frame(Point? cursor = null, bool force = false, TimeSpan? hold = null) => _s?.Frame(cursor, force, hold);
+    public static void Pause(Point? cursor = null) => _s?.Pause(cursor); // programmatic breakpoint
 }

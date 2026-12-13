@@ -1,4 +1,3 @@
-using System;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using Raylib_cs;
@@ -14,8 +13,8 @@ internal sealed class Session
     static readonly double[] Speeds = [1, 3, 10, 30, 100, 300, 1000, 3000, 10000, double.PositiveInfinity];
 
 
-    private readonly Action<GridLayout> _render;
-    private readonly (string Title, int Cols, int Rows) _window;
+    private readonly IScene _scene;
+    private readonly string _title;
     readonly Stopwatch _clock = Stopwatch.StartNew();
     readonly SemaphoreSlim
         _wantFrame = new(0),
@@ -26,19 +25,20 @@ internal sealed class Session
     volatile int _speedIdx = Speeds.Length - 1;      // start unlimited
     int _stepRequests;
     long _calls, _nextStep, _nextDraw;               // solver thread
+    Point? _cursor;                                  // written by solver, read by render while solver is parked
     bool _dirty;                                     // window (main) thread
     int _frames, _fps; long _statCalls, _statT, _stepsPerSec;
 
-    public Session(Action<GridLayout> render, string title, int cols, int rows)
-        => (_render, _window) = (render, (title, cols, rows));
+    public Session(IScene scene, string title)
+        => (_scene, _title) = (scene, title);
 
     public ExceptionDispatchInfo? Run(Action solve)
     {
         Raylib.SetTraceLogLevel(TraceLogLevel.Warning);
         // Hidden until sized: monitor info is only available once a window exists.
         Raylib.SetConfigFlags(ConfigFlags.HiddenWindow | ConfigFlags.ResizableWindow | ConfigFlags.VSyncHint);
-        Raylib.InitWindow(800, 600, _window.Title);
-        SizeToGrid();
+        Raylib.InitWindow(800, 600, _title);
+        SizeToScene();
         Raylib.ClearWindowState(ConfigFlags.HiddenWindow);
 
         ExceptionDispatchInfo? error = null;
@@ -88,16 +88,16 @@ internal sealed class Session
         return error;
     }
 
-    void SizeToGrid() // window = grid at the largest integer pitch fitting 80% of the monitor
+    void SizeToScene() // 80% of the monitor is the budget; the scene decides how much of it to use
     {
-        var (_, cols, rows) = _window;
         int
             monitor = Raylib.GetCurrentMonitor(),
             mw = Raylib.GetMonitorWidth(monitor),
-            mh = Raylib.GetMonitorHeight(monitor),
-            pitch = GridLayout.FitPitch(mw * 0.8f, (mh * 0.8f) - HudH, cols, rows),
-            w = cols * pitch + GridLayout.Margin * 2,
-            h = rows * pitch + GridLayout.Margin * 2 + HudH;
+            mh = Raylib.GetMonitorHeight(monitor);
+        var (cw, ch) = _scene.PreferredSize((int)(mw * 0.8f), (int)(mh * 0.8f) - HudH);
+        int
+            w = cw,
+            h = ch + HudH;
         var pos = Raylib.GetMonitorPosition(monitor);
         Raylib.SetWindowSize(w, h);
         Raylib.SetWindowPosition((int)pos.X + (mw - w) / 2, (int)pos.Y + (mh - h) / 2);
@@ -108,9 +108,7 @@ internal sealed class Session
         _dirty = false;
         Raylib.BeginDrawing();
         Raylib.ClearBackground(Background);
-        _render(GridLayout.Fit(
-            new Rectangle(0, 0, Raylib.GetScreenWidth(), Raylib.GetScreenHeight() - HudH),
-            _window.Cols, _window.Rows));
+        _scene.Render(new Rectangle(0, 0, Raylib.GetScreenWidth(), Raylib.GetScreenHeight() - HudH), _cursor);
         if (release)
             _frameDrawn.Release(); // solver resumes while we swap buffers
         DrawHud();
@@ -177,10 +175,13 @@ internal sealed class Session
             "Space pause, Right step, Up/Down speed", 8, h - HudH + 6, 14, Color.White);
     }
 
-    public void Frame(bool force)
+    public bool Closed => _closed;
+
+    public void Frame(Point? cursor, bool force, TimeSpan? hold)
     {
         if (_closed)
             return;
+        _cursor = cursor;
         _calls++;
         Pace();
         if (_paused)
@@ -188,14 +189,28 @@ internal sealed class Session
             Park();
             return;
         }
-        if (force || _clock.ElapsedTicks >= _nextDraw)
+        if (force || hold is not null || _clock.ElapsedTicks >= _nextDraw)
+        {
             Present();
+            if (hold is { } h)
+                Hold(h);
+        }
     }
 
-    public void Pause()
+    public void Pause(Point? cursor)
     {
         _paused = true;
-        Frame(true);
+        Frame(cursor, true, null);
+    }
+
+    void Hold(TimeSpan hold) // keep the presented frame on screen; pause/close cut it short
+    {
+        long
+            freq = Stopwatch.Frequency,
+            until = _clock.ElapsedTicks + (long)(hold.TotalSeconds * freq),
+            now;
+        while (!_closed && !_paused && (now = _clock.ElapsedTicks) < until)
+            _wake.Wait((int)Math.Max(1, (until - now) * 1000 / freq));
     }
 
     void Pace() // blocking mode: hold the solver to N steps/sec
