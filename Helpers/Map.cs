@@ -23,6 +23,18 @@ public class Map<T>(int width, int height) : IMap where T : struct, IComparable<
     public T this[int x, int y] { get => Matrix[x, y]; set => Matrix[x, y] = value; }
     public T this[Point p] { get => Matrix[p.X, p.Y]; set => Matrix[p.X, p.Y] = value; }
 
+    public bool TryGetValue(Point point, out T value)
+    {
+        if (point.IsInBounds(this))
+        {
+            value = Matrix[point.X, point.Y];
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
     public Map<T> Fill()
         => Fill(EmptyCell);
 
@@ -32,6 +44,13 @@ public class Map<T>(int width, int height) : IMap where T : struct, IComparable<
             for (var y = 0; y < Height; y++)
                 Matrix[x, y] = value;
         return this;
+    }
+
+    public void FillFrom(Map<T> source, Point startLocation)
+    {
+        for (var x = 0; x < source.Width; x++)
+            for (var y = 0; y < source.Height; y++)
+                Matrix[startLocation.X + x, startLocation.Y + y] = source[x, y];
     }
 
     public Map<T> FillExceptWalls(T value, T wall)

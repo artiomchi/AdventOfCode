@@ -8,6 +8,9 @@ namespace AoC.Helpers.Visualisers;
 /// </summary>
 public interface IScene
 {
+    /// <summary>Shown in the HUD; matters most when cycling between scenes.</summary>
+    string Name => GetType().Name;
+
     /// <summary>Draw into <paramref name="area"/> (the window minus the HUD). <paramref name="cursor"/> is whatever the solver last passed to <see cref="Vis.Frame"/>.</summary>
     void Render(Rectangle area, Point? cursor);
 

@@ -25,7 +25,16 @@ public static class Vis
         => Run(new DelegateScene(render), solve, title);
 
     public static void Run(IScene scene, Action solve, string title = "AoC Visualiser")
+        => Run([scene], solve, title);
+
+    /// <summary>
+    /// Several scenes the user cycles through with Tab (first one is shown initially).
+    /// The solver can still switch with <see cref="Show"/>.
+    /// </summary>
+    public static void Run(IReadOnlyList<IScene> scenes, Action solve, string title = "AoC Visualiser")
     {
+        if (scenes.Count == 0)
+            throw new ArgumentException("At least one scene is required", nameof(scenes));
         bool enabled =
             Environment.GetCommandLineArgs().Contains("--vis") ||
             Environment.GetEnvironmentVariable("VIS") == "1";
@@ -33,7 +42,7 @@ public static class Vis
         ExceptionDispatchInfo? error;
         if (enabled)
         {
-            _s = new Session(scene, title);
+            _s = new Session(scenes, title);
             error = _s.Run(solve);
         }
         else
@@ -47,6 +56,26 @@ public static class Vis
         }
         error?.Throw();
     }
+
+    /// <summary>Scene factories that attach a HUD name, for use in a scene list.</summary>
+    public static IScene Grid<TMap>(string name, TMap map, Action<TMap, Cell> renderCell) where TMap : IMap
+        => new NamedScene(name, new GridScene<TMap>(map, (m, c, _) => renderCell(m, c)));
+
+    public static IScene Grid<TMap>(string name, TMap map, Action<TMap, Cell, Point?> renderCell) where TMap : IMap
+        => new NamedScene(name, new GridScene<TMap>(map, renderCell));
+
+    public static IScene Custom(string name, Action<Rectangle, Point?> render)
+        => new NamedScene(name, new DelegateScene(render));
+
+    /// <summary>
+    /// Switch what is drawn (e.g. a new map, or a different kind of render). Takes effect on the next presented frame.
+    /// Call from the solver thread. If the scene is part of the cycle list, Tab continues from it.
+    /// With fit, the window is resized to the scene's preferred size; off by default so the window doesn't jump.
+    /// </summary>
+    public static void Show(IScene scene, bool fit = false) => _s?.Show(scene, fit);
+
+    /// <summary>The scene currently drawn, or null when visualisation is off.</summary>
+    public static IScene? Scene => _s?.Current;
 
     /// <summary>False when the window is closed, or visualisation is off. Solver loops that only exist to animate should check this.</summary>
     public static bool IsOpen => _s is { Closed: false };
